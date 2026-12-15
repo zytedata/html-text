@@ -120,6 +120,17 @@ after ``<div>`` tags:
     ...                        newline_tags=newline_tags)
     'Hello world!'
 
+Table cells are separated by a space by default, so it is not possible to tell
+where a column ends. Use ``table_cell_separator`` argument to keep the columns;
+empty cells are kept as well:
+
+    >>> html = ('<table><tr><th>Company</th><th>Contact</th><th>Country</th></tr>'
+    ...         '<tr><td>Ernst Handel</td><td></td><td>Austria</td></tr></table>')
+    >>> html_text.extract_text(html)
+    'Company Contact Country\nErnst Handel Austria'
+    >>> html_text.extract_text(html, table_cell_separator=' | ')
+    'Company | Contact | Country\nErnst Handel |  | Austria'
+
 Apart from just getting text from the page (e.g. for display or search),
 one intended usage of this library is for machine learning (feature extraction).
 If you want to use the text of the html page as a feature (e.g. for classification),
