@@ -224,6 +224,94 @@ def test_personalize_newlines_sets():
     assert text == "text\n\nmore\n\nand more text\n\nand some more"
 
 
+def _table(*rows: str) -> str:
+    return "<table>" + "".join(f"<tr>{row}</tr>" for row in rows) + "</table>"
+
+
+def test_table_cell_separator():
+    html = _table(
+        "<th>Company</th> <th>Contact</th> <th>Country</th>",
+        "<td>Alfreds Futterkiste</td> <td>Maria Anders</td> <td>Germany</td>",
+    )
+    assert extract_text(html) == (
+        "Company Contact Country\nAlfreds Futterkiste Maria Anders Germany"
+    )
+    expected = (
+        "Company | Contact | Country\nAlfreds Futterkiste | Maria Anders | Germany"
+    )
+    assert extract_text(html, table_cell_separator=" | ") == expected
+    tree = cleaner.clean_html(parse_html(html))
+    assert etree_to_text(tree, table_cell_separator=" | ") == expected
+
+
+@pytest.mark.parametrize("separator", [None, ""])
+def test_table_cell_separator_disabled(separator):
+    html = _table("<td>a</td><td>b</td>")
+    assert extract_text(html, table_cell_separator=separator) == "a b"
+
+
+def test_table_cell_separator_no_layout():
+    html = _table("<td>a</td><td>b</td>")
+    assert extract_text(html, guess_layout=False, table_cell_separator="|") == "a b"
+
+
+@pytest.mark.parametrize(
+    ("html", "expected"),
+    [
+        # empty cells keep their place, also at the edges of the text
+        (
+            _table("<th></th><th>B</th><th>C</th>", "<td>1</td><td></td><td></td>"),
+            "\tB\tC\n1\t\t",
+        ),
+        # rows without text are skipped
+        (_table("<td></td><td> </td>"), ""),
+        (
+            _table(
+                "<td>a</td><td>b</td>", "<td></td><td></td>", "<td>c</td><td>d</td>"
+            ),
+            "a\tb\nc\td",
+        ),
+        # block tags around the content of a cell don't split the row
+        (
+            _table(
+                "<td><p>a</p></td><td><div>b</div></td>",
+                "<td><p>c</p></td><td><p>d</p><p>e</p></td>",
+            ),
+            "a\tb\nc\td\n\ne",
+        ),
+        # text around the table and punctuation in cells
+        (
+            "<div>x</div>" + _table("<td>a</td><td>, b</td>") + "<div>y</div>",
+            "x\na\t, b\ny",
+        ),
+        # nested tables
+        (
+            _table(
+                "<td>a</td><td>"
+                + _table("<td>b</td><td>c</td>", "<td>d</td><td>e</td>")
+                + "</td><td>f</td>"
+            ),
+            "a\tb\tc\nd\te\tf",
+        ),
+        # cells without a row are left as is
+        (
+            _table("<td>a<table><td>b</td><td>c</td></table></td><td>d</td>"),
+            "a\nb c\td",
+        ),
+    ],
+)
+def test_table_cell_separator_cases(html, expected):
+    assert extract_text(html, table_cell_separator="\t") == expected
+
+
+def test_table_cell_separator_selector():
+    pytest.importorskip("parsel")
+    sel = cleaned_selector(_table("<td>a</td><td>b</td>"))
+    assert selector_to_text(sel, table_cell_separator=" | ") == "a | b"
+    rows = sel.xpath("//tr")
+    assert selector_to_text(rows, table_cell_separator=" | ") == "a | b"
+
+
 def _webpage_paths() -> list[tuple[Path, Path]]:
     webpages = sorted((ROOT / "test_webpages").glob("*.html"))
     extracted = sorted((ROOT / "test_webpages").glob("*.txt"))
